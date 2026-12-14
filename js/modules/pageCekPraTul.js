@@ -190,7 +190,7 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
-  doc.text('UNIT LAYANAN PELANGGAN (ULP) JATINEGARA', 20, 27);
+  doc.text('UP3 JATINEGARA', 20, 27);
 
   doc.setFontSize(8.5);
   doc.text(`Tanggal Cetak: ${todayStr}`, 190, 22, { align: 'right' });
@@ -299,7 +299,7 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(9);
   doc.text('Diterima Oleh,', 45, currentY, { align: 'center' });
-  doc.text('Petugas PLN ULP Jatinegara,', 155, currentY, { align: 'center' });
+  doc.text('Petugas PLN UP3 Jatinegara,', 155, currentY, { align: 'center' });
 
   doc.text('( _________________________ )', 45, currentY + 20, { align: 'center' });
   doc.text('( _________________________ )', 155, currentY + 20, { align: 'center' });
