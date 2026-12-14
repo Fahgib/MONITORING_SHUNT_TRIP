@@ -15,6 +15,8 @@ const STATE = {
   selectedMonth: 'ALL'
 };
 
+window.__GET_ALL_RECORDS__ = () => STATE.allRecords;
+
 const PAGE_META = {
   'cek-pra-tul': {
     title: 'Cek Riwayat Tunggakan Pelanggan (TO Pra-TUL)',

@@ -14,6 +14,15 @@ let PRA_TUL_STATE = {
   searchQuery: ''
 };
 
+// Selalu mengambil data histori terbaru langsung dari STATE utama (mencegah 0 baris riwayat)
+function getLatestMasterRecords(fallbackRecords) {
+  if (typeof window.__GET_ALL_RECORDS__ === 'function') {
+    const live = window.__GET_ALL_RECORDS__();
+    if (Array.isArray(live) && live.length > 0) return live;
+  }
+  return Array.isArray(fallbackRecords) ? fallbackRecords : [];
+}
+
 function cleanIdpelLocal(val) {
   if (val === null || val === undefined || val === '') return '';
   if (typeof val === 'number') {
@@ -169,9 +178,7 @@ function unduhExcelHasilCek(evaluatedRows) {
   window.XLSX.writeFile(wb, `Hasil_Cek_Riwayat_Pra_TUL_${today}.xlsx`);
 }
 
-// Fungsi bersama untuk menggambar 1 lembar surat pelanggan pada objek jsPDF
 function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLembar = null) {
-  // Kop Surat Resmi
   doc.setFillColor(15, 23, 42);
   doc.rect(14, 12, 182, 22, 'F');
 
@@ -192,7 +199,6 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
     doc.text(`Lembar ${urutan} dari ${totalLembar}`, 190, 28, { align: 'right' });
   }
 
-  // Judul Dokumen
   doc.setTextColor(15, 23, 42);
   doc.setFontSize(11.5);
   doc.setFont('helvetica', 'bold');
@@ -201,7 +207,6 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
   doc.setDrawColor(203, 213, 225);
   doc.line(14, 46, 196, 46);
 
-  // Tabel Identitas Pelanggan
   doc.autoTable({
     startY: 50,
     theme: 'grid',
@@ -227,7 +232,6 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
 
   let currentY = doc.lastAutoTable.finalY + 8;
 
-  // Bagian Riwayat Bulan-Bulan Sebelumnya
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42);
@@ -271,13 +275,11 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
     currentY += 23;
   }
 
-  // Pindah halaman jika sisa ruang di bawah kurang untuk kotak imbauan & tanda tangan
   if (currentY > 225) {
     doc.addPage();
     currentY = 20;
   }
 
-  // Kotak Imbauan Pelanggan
   doc.setFillColor(254, 249, 195);
   doc.setDrawColor(250, 204, 21);
   doc.roundedRect(14, currentY, 182, 22, 2, 2, 'FD');
@@ -294,7 +296,6 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
 
   currentY += 31;
 
-  // Area Tanda Tangan
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(9);
   doc.text('Diterima Oleh,', 45, currentY, { align: 'center' });
@@ -308,7 +309,6 @@ function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLemba
   doc.text('Tim Pengendalian Piutang & AMR', 155, currentY + 25, { align: 'center' });
 }
 
-// Unduh PDF satuan (per 1 IDPEL)
 function unduhPdfPerIdpel(item) {
   if (!window.jspdf) {
     alert('Library PDF belum siap, silakan muat ulang halaman.');
@@ -333,7 +333,6 @@ function unduhPdfPerIdpel(item) {
   doc.save(`Riwayat_Pelanggan_${item.idpel}_${safeName}.pdf`);
 }
 
-// Unduh SEMUA PDF pelanggan yang pernah menunggak menjadi 1 file PDF utuh
 function unduhSemuaPdfPernahMenunggak(evaluatedRows) {
   if (!window.jspdf) {
     alert('Library PDF belum siap, silakan muat ulang halaman.');
@@ -367,7 +366,6 @@ function unduhSemuaPdfPernahMenunggak(evaluatedRows) {
     });
   }
 
-  // Beri jeda singkat agar animasi loading tampil sebelum proses penyusunan PDF berjalan
   setTimeout(() => {
     try {
       const { jsPDF } = window.jspdf;
@@ -407,8 +405,9 @@ function unduhSemuaPdfPernahMenunggak(evaluatedRows) {
 }
 
 export function renderPageCekPraTul(container, allRecords) {
-  const hasMasterData = Array.isArray(allRecords) && allRecords.length > 0;
-  const evaluatedRows = evaluatePraTulRows(PRA_TUL_STATE.rawRows, allRecords);
+  const masterRecords = getLatestMasterRecords(allRecords);
+  const hasMasterData = masterRecords.length > 0;
+  const evaluatedRows = evaluatePraTulRows(PRA_TUL_STATE.rawRows, masterRecords);
 
   const totalUpload = evaluatedRows.length;
   const pernahCount = evaluatedRows.filter((r) => r.pernahMenunggak).length;
@@ -456,9 +455,12 @@ export function renderPageCekPraTul(container, allRecords) {
 
       ${
         !hasMasterData
-          ? `<div class="mt-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-300 flex items-center gap-2">
-              <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
-              <span>Data histori utama (Google Sheet / Excel Monitoring) belum dimuat. Hubungkan data utama terlebih dahulu di pojok kiri bawah agar pencocokan bulan berjalan akurat.</span>
+          ? `<div class="mt-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-300 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+                <span>Data histori utama sedang dimuat atau belum terhubung. Tunggu status pojok kiri bawah menjadi <strong>Terhubung</strong>, lalu klik tombol Cocokkan Ulang.</span>
+              </div>
+              <button id="btn-resync-pratul" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-[11px] shrink-0">Cocokkan Ulang</button>
             </div>`
           : ''
       }
@@ -467,7 +469,7 @@ export function renderPageCekPraTul(container, allRecords) {
         PRA_TUL_STATE.fileName
           ? `<div class="mt-4 flex items-center justify-between text-xs text-slate-400 bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5">
               <span>File aktif: <strong class="text-cyan-400">${PRA_TUL_STATE.fileName}</strong></span>
-              <span>Database pembanding: <strong class="text-emerald-400">${formatNumber(allRecords.length)} baris riwayat</strong></span>
+              <span>Database pembanding: <strong class="text-emerald-400">${formatNumber(masterRecords.length)} baris riwayat</strong></span>
             </div>`
           : ''
       }
@@ -556,7 +558,15 @@ export function renderPageCekPraTul(container, allRecords) {
     }
   `;
 
-  // Handler upload file Excel TO Pra-TUL
+  // Handler tombol Cocokkan Ulang jika user sempat masuk saat data utama belum selesai unduh
+  const btnResync = document.getElementById('btn-resync-pratul');
+  if (btnResync) {
+    btnResync.addEventListener('click', () => {
+      renderPageCekPraTul(container, getLatestMasterRecords(allRecords));
+    });
+  }
+
+  // Handler upload file Excel TO Pra-TUL (selalu mengambil data histori terbaru)
   const inputFile = document.getElementById('input-pra-tul-file');
   if (inputFile) {
     inputFile.addEventListener('change', async (e) => {
@@ -589,11 +599,10 @@ export function renderPageCekPraTul(container, allRecords) {
 
       PRA_TUL_STATE.fileName = file.name;
       PRA_TUL_STATE.rawRows = parsedRows;
-      renderPageCekPraTul(container, allRecords);
+      renderPageCekPraTul(container, getLatestMasterRecords(allRecords));
     });
   }
 
-  // Handler tombol Unduh Excel 2 Kategori
   const btnDownloadExcel = document.getElementById('btn-download-excel-pratul');
   if (btnDownloadExcel) {
     btnDownloadExcel.addEventListener('click', () => {
@@ -601,7 +610,6 @@ export function renderPageCekPraTul(container, allRecords) {
     });
   }
 
-  // Handler tombol Cetak Semua PDF Pernah Menunggak (1 File PDF Penuh)
   const btnDownloadAllPdf = document.getElementById('btn-download-all-pdf-pernah');
   if (btnDownloadAllPdf) {
     btnDownloadAllPdf.addEventListener('click', () => {
@@ -674,7 +682,7 @@ export function renderPageCekPraTul(container, allRecords) {
     container.querySelectorAll('.filter-pratul-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         PRA_TUL_STATE.filterStatus = btn.getAttribute('data-status');
-        renderPageCekPraTul(container, allRecords);
+        renderPageCekPraTul(container, getLatestMasterRecords(allRecords));
       });
     });
 
