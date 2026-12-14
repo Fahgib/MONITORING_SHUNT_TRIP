@@ -1,3 +1,4 @@
+import { renderPageCekPraTul } from './modules/pageCekPraTul.js';
 import { CONFIG } from './config.js';
 import { loadFromArrayBuffer, buildGoogleSheetExportUrl, saveManualLunasUpdate } from './services/spreadsheetService.js';
 import { formatRupiah, formatNumber, formatTanggalIndo } from './utils/formatter.js';
@@ -15,6 +16,10 @@ const STATE = {
 };
 
 const PAGE_META = {
+  'cek-pra-tul': {
+    title: 'Cek Riwayat Tunggakan Pelanggan (TO Pra-TUL)',
+    subtitle: 'Unggah daftar IDPEL Pra-TUL untuk cek riwayat tunggakan bulan sebelumnya, unduh Excel terpisah, & cetak PDF per IDPEL'
+  },
   'overview': {
     title: 'Dasbor Monitoring Shunt Trip — & AMR JTN 2026',
     subtitle: 'Pantauan menyeluruh Jumlah Pelanggan, Daya, Lingkup Daerah, Rupiah, dan Eksekusi Shunt Trip'
@@ -327,6 +332,11 @@ function renderActivePage() {
   const meta = PAGE_META[STATE.activePage] || PAGE_META['overview'];
   document.getElementById('page-title').textContent = meta.title;
   document.getElementById('page-subtitle').textContent = meta.subtitle;
+
+  if (STATE.activePage === 'cek-pra-tul') {
+    renderPageCekPraTul(container, STATE.allRecords);
+    return;
+  }
 
   if (STATE.allRecords.length === 0) {
     container.innerHTML = `
