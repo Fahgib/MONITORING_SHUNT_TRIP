@@ -169,20 +169,8 @@ function unduhExcelHasilCek(evaluatedRows) {
   window.XLSX.writeFile(wb, `Hasil_Cek_Riwayat_Pra_TUL_${today}.xlsx`);
 }
 
-function unduhPdfPerIdpel(item) {
-  if (!window.jspdf) {
-    alert('Library PDF belum siap, silakan muat ulang halaman.');
-    return;
-  }
-
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF('portrait', 'mm', 'a4');
-  const todayStr = new Date().toLocaleDateString('id-ID', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric'
-  });
-
+// Fungsi bersama untuk menggambar 1 lembar surat pelanggan pada objek jsPDF
+function renderLembarPdfPelanggan(doc, item, todayStr, urutan = null, totalLembar = null) {
   // Kop Surat Resmi
   doc.setFillColor(15, 23, 42);
   doc.rect(14, 12, 182, 22, 'F');
@@ -198,25 +186,29 @@ function unduhPdfPerIdpel(item) {
   doc.text('UNIT LAYANAN PELANGGAN (ULP) JATINEGARA', 20, 27);
 
   doc.setFontSize(8.5);
-  doc.text(`Tanggal Cetak: ${todayStr}`, 190, 27, { align: 'right' });
+  doc.text(`Tanggal Cetak: ${todayStr}`, 190, 22, { align: 'right' });
+  if (urutan !== null && totalLembar !== null) {
+    doc.setTextColor(148, 163, 184);
+    doc.text(`Lembar ${urutan} dari ${totalLembar}`, 190, 28, { align: 'right' });
+  }
 
   // Judul Dokumen
   doc.setTextColor(15, 23, 42);
-  doc.setFontSize(12);
+  doc.setFontSize(11.5);
   doc.setFont('helvetica', 'bold');
-  doc.text('KARTU INFORMASI & RIWAYAT TUNGGAKAN PELANGGAN (TO PRA-TUL)', 105, 44, { align: 'center' });
+  doc.text('KARTU INFORMASI & RIWAYAT TUNGGAKAN PELANGGAN (TO PRA-TUL)', 105, 43, { align: 'center' });
 
   doc.setDrawColor(203, 213, 225);
-  doc.line(14, 47, 196, 47);
+  doc.line(14, 46, 196, 46);
 
   // Tabel Identitas Pelanggan
   doc.autoTable({
-    startY: 51,
+    startY: 50,
     theme: 'grid',
-    styles: { fontSize: 9.5, cellPadding: 3, textColor: [30, 41, 59] },
+    styles: { fontSize: 9, cellPadding: 2.6, textColor: [30, 41, 59] },
     columnStyles: {
-      0: { fontStyle: 'bold', fillColor: [241, 245, 249], cellWidth: 58 },
-      1: { cellWidth: 124 }
+      0: { fontStyle: 'bold', fillColor: [241, 245, 249], cellWidth: 56 },
+      1: { cellWidth: 126 }
     },
     body: [
       ['ID Pelanggan (IDPEL)', item.idpel],
@@ -233,16 +225,17 @@ function unduhPdfPerIdpel(item) {
     ]
   });
 
-  let currentY = doc.lastAutoTable.finalY + 10;
+  let currentY = doc.lastAutoTable.finalY + 8;
 
   // Bagian Riwayat Bulan-Bulan Sebelumnya
-  doc.setFontSize(10.5);
+  doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42);
   doc.text('RINCIAN RIWAYAT MONITORING BULAN-BULAN SEBELUMNYA', 14, currentY);
-  currentY += 4;
+  currentY += 3.5;
 
   if (item.pernahMenunggak && item.histDetails.length > 0) {
+    const isDense = item.histDetails.length > 6;
     const histBody = item.histDetails.map((h, i) => [
       i + 1,
       `${h.bulan} 2026`,
@@ -257,61 +250,80 @@ function unduhPdfPerIdpel(item) {
       body: histBody,
       foot: [['', 'TOTAL RIWAYAT', formatRupiah(item.totalRupiahRiwayat), '', `${item.bulanList.length} Bulan Tercatat`]],
       theme: 'striped',
-      headStyles: { fillColor: [14, 116, 144], textColor: 255, fontSize: 9 },
-      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 9 },
-      styles: { fontSize: 9, cellPadding: 2.8 }
+      headStyles: { fillColor: [14, 116, 144], textColor: 255, fontSize: isDense ? 8 : 8.5 },
+      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: isDense ? 8 : 8.5 },
+      styles: { fontSize: isDense ? 8 : 8.5, cellPadding: isDense ? 2 : 2.5 }
     });
 
-    currentY = doc.lastAutoTable.finalY + 10;
+    currentY = doc.lastAutoTable.finalY + 8;
   } else {
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(203, 213, 225);
-    doc.roundedRect(14, currentY, 182, 18, 2, 2, 'FD');
-    doc.setFontSize(9.5);
+    doc.roundedRect(14, currentY, 182, 16, 2, 2, 'FD');
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(71, 85, 105);
     doc.text(
       'Tidak ditemukan riwayat tunggakan pada bulan-bulan sebelumnya dalam catatan monitoring.',
       20,
-      currentY + 11
+      currentY + 10
     );
-    currentY += 26;
+    currentY += 23;
+  }
+
+  // Pindah halaman jika sisa ruang di bawah kurang untuk kotak imbauan & tanda tangan
+  if (currentY > 225) {
+    doc.addPage();
+    currentY = 20;
   }
 
   // Kotak Imbauan Pelanggan
   doc.setFillColor(254, 249, 195);
   doc.setDrawColor(250, 204, 21);
-  doc.roundedRect(14, currentY, 182, 24, 2, 2, 'FD');
-  doc.setFontSize(9);
+  doc.roundedRect(14, currentY, 182, 22, 2, 2, 'FD');
+  doc.setFontSize(8.5);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(113, 63, 18);
-  doc.text('IMBAUAN PELAYANAN PELANGGAN:', 18, currentY + 6.5);
+  doc.text('IMBAUAN PELAYANAN PELANGGAN:', 18, currentY + 6);
   doc.setFont('helvetica', 'normal');
   const noteLines = doc.splitTextToSize(
     'Mohon agar pembayaran tagihan listrik dilakukan tepat waktu sebelum tanggal 20 setiap bulannya melalui aplikasi PLN Mobile atau kanal pembayaran resmi untuk menghindari pemutusan sementara (Shunt Trip / Tusbung).',
     174
   );
-  doc.text(noteLines, 18, currentY + 12.5);
+  doc.text(noteLines, 18, currentY + 11.5);
 
-  currentY += 36;
+  currentY += 31;
 
   // Area Tanda Tangan
-  if (currentY > 250) {
-    doc.addPage();
-    currentY = 25;
-  }
-
   doc.setTextColor(30, 41, 59);
-  doc.setFontSize(9.5);
+  doc.setFontSize(9);
   doc.text('Diterima Oleh,', 45, currentY, { align: 'center' });
   doc.text('Petugas PLN ULP Jatinegara,', 155, currentY, { align: 'center' });
 
-  doc.text('( _________________________ )', 45, currentY + 22, { align: 'center' });
-  doc.text('( _________________________ )', 155, currentY + 22, { align: 'center' });
-  doc.setFontSize(8.5);
+  doc.text('( _________________________ )', 45, currentY + 20, { align: 'center' });
+  doc.text('( _________________________ )', 155, currentY + 20, { align: 'center' });
+  doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text('Pelanggan / Perwakilan', 45, currentY + 27, { align: 'center' });
-  doc.text('Tim Pengendalian Piutang & AMR', 155, currentY + 27, { align: 'center' });
+  doc.text('Pelanggan / Perwakilan', 45, currentY + 25, { align: 'center' });
+  doc.text('Tim Pengendalian Piutang & AMR', 155, currentY + 25, { align: 'center' });
+}
+
+// Unduh PDF satuan (per 1 IDPEL)
+function unduhPdfPerIdpel(item) {
+  if (!window.jspdf) {
+    alert('Library PDF belum siap, silakan muat ulang halaman.');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('portrait', 'mm', 'a4');
+  const todayStr = new Date().toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric'
+  });
+
+  renderLembarPdfPelanggan(doc, item, todayStr);
 
   const safeName = String(item.nama || 'Pelanggan')
     .replace(/[^a-zA-Z0-9]/g, '_')
@@ -319,6 +331,79 @@ function unduhPdfPerIdpel(item) {
     .slice(0, 25);
 
   doc.save(`Riwayat_Pelanggan_${item.idpel}_${safeName}.pdf`);
+}
+
+// Unduh SEMUA PDF pelanggan yang pernah menunggak menjadi 1 file PDF utuh
+function unduhSemuaPdfPernahMenunggak(evaluatedRows) {
+  if (!window.jspdf) {
+    alert('Library PDF belum siap, silakan muat ulang halaman.');
+    return;
+  }
+
+  const pernahList = evaluatedRows.filter((r) => r.pernahMenunggak);
+  if (pernahList.length === 0) {
+    if (window.Swal) {
+      window.Swal.fire({
+        title: 'Tidak Ada Data',
+        text: 'Tidak ditemukan pelanggan yang pernah menunggak pada file ini.',
+        icon: 'info',
+        background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
+        color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
+      });
+    } else {
+      alert('Tidak ditemukan pelanggan yang pernah menunggak pada file ini.');
+    }
+    return;
+  }
+
+  if (window.Swal) {
+    window.Swal.fire({
+      title: 'Menyusun PDF Gabungan...',
+      text: `Memproses ${pernahList.length} lembar surat pelanggan yang pernah menunggak...`,
+      allowOutsideClick: false,
+      didOpen: () => window.Swal.showLoading(),
+      background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
+      color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
+    });
+  }
+
+  // Beri jeda singkat agar animasi loading tampil sebelum proses penyusunan PDF berjalan
+  setTimeout(() => {
+    try {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF('portrait', 'mm', 'a4');
+      const todayStr = new Date().toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric'
+      });
+
+      pernahList.forEach((item, idx) => {
+        if (idx > 0) doc.addPage();
+        renderLembarPdfPelanggan(doc, item, todayStr, idx + 1, pernahList.length);
+      });
+
+      const todayIso = new Date().toISOString().split('T')[0];
+      doc.save(`Semua_Surat_Pernah_Menunggak_${pernahList.length}_Pelanggan_${todayIso}.pdf`);
+
+      if (window.Swal) {
+        window.Swal.fire({
+          title: 'PDF Gabungan Siap!',
+          text: `Berhasil menggabungkan ${pernahList.length} pelanggan yang pernah menunggak ke dalam 1 file PDF siap cetak.`,
+          icon: 'success',
+          timer: 2500,
+          showConfirmButton: false,
+          background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
+          color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
+        });
+      }
+    } catch (err) {
+      console.error('Gagal menyusun PDF gabungan:', err);
+      if (window.Swal) {
+        window.Swal.fire('Gagal Membuat PDF', 'Terjadi kendala saat menyusun file PDF gabungan.', 'error');
+      }
+    }
+  }, 150);
 }
 
 export function renderPageCekPraTul(container, allRecords) {
@@ -338,7 +423,7 @@ export function renderPageCekPraTul(container, allRecords) {
           <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">VERIFIKASI RIWAYAT PELANGGAN</span>
           <h3 class="text-lg font-extrabold text-white mt-2">Cek Riwayat Tunggakan Pelanggan (TO Pra-TUL)</h3>
           <p class="text-xs text-slate-400 mt-0.5">
-            Unggah file Excel daftar pelanggan (seperti <code>TO PRA TUL PELANGGAN AMR.xlsx</code>) untuk mengecek apakah setiap IDPEL pernah menunggak pada bulan-bulan sebelumnya.
+            Unggah file Excel daftar pelanggan (seperti <code>TO PRA TUL PELANGGAN AMR.xlsx</code>) untuk mengecek riwayat tunggakan bulan sebelumnya, ekspor Excel 2 kategori, dan cetak PDF satuan maupun gabungan penuh.
           </p>
         </div>
 
@@ -354,6 +439,15 @@ export function renderPageCekPraTul(container, allRecords) {
               ? `<button id="btn-download-excel-pratul" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-emerald-500/20">
                   <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                   <span>Unduh Excel (2 Kategori)</span>
+                </button>`
+              : ''
+          }
+
+          ${
+            pernahCount > 0
+              ? `<button id="btn-download-all-pdf-pernah" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs transition shadow-lg shadow-rose-500/20">
+                  <i data-lucide="printer" class="w-4 h-4"></i>
+                  <span>Cetak Semua PDF Pernah Menunggak (${formatNumber(pernahCount)})</span>
                 </button>`
               : ''
           }
@@ -411,7 +505,7 @@ export function renderPageCekPraTul(container, allRecords) {
             </div>
             <h4 class="text-base font-extrabold text-white">Belum Ada File TO Pra-TUL Diunggah</h4>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              Klik tombol <strong>Upload Excel TO Pra-TUL</strong> di atas untuk memuat daftar IDPEL pelanggan. Sistem akan otomatis menandai bulan-bulan menunggak sebelumnya, mengosongkan yang bersih, serta menyediakan tombol cetak PDF per pelanggan.
+              Klik tombol <strong>Upload Excel TO Pra-TUL</strong> di atas untuk memuat daftar IDPEL pelanggan. Sistem akan otomatis menandai bulan-bulan menunggak sebelumnya, mengosongkan yang bersih, serta menyediakan cetak PDF satuan maupun gabungan penuh.
             </p>
           </div>`
         : `
@@ -451,7 +545,7 @@ export function renderPageCekPraTul(container, allRecords) {
                     <th class="py-3.5 px-4">Tarif / Daya</th>
                     <th class="py-3.5 px-4 text-right">Rupiah Pra-TUL</th>
                     <th class="py-3.5 px-4">Riwayat Bulan Menunggak</th>
-                    <th class="py-3.5 px-4 text-center">Cetak PDF Pelanggan</th>
+                    <th class="py-3.5 px-4 text-center">Cetak PDF Satuan</th>
                   </tr>
                 </thead>
                 <tbody id="tbody-cek-pratul"></tbody>
@@ -504,6 +598,14 @@ export function renderPageCekPraTul(container, allRecords) {
   if (btnDownloadExcel) {
     btnDownloadExcel.addEventListener('click', () => {
       unduhExcelHasilCek(evaluatedRows);
+    });
+  }
+
+  // Handler tombol Cetak Semua PDF Pernah Menunggak (1 File PDF Penuh)
+  const btnDownloadAllPdf = document.getElementById('btn-download-all-pdf-pernah');
+  if (btnDownloadAllPdf) {
+    btnDownloadAllPdf.addEventListener('click', () => {
+      unduhSemuaPdfPernahMenunggak(evaluatedRows);
     });
   }
 
