@@ -375,7 +375,7 @@ function renderActivePage() {
       renderActivePage();
     });
   } else if (STATE.activePage === 'habit-tracker') {
-    renderPageHabitTracker(container, STATE.allRecords);
+    renderPageHabitTracker(container, STATE.allRecords, STATE.selectedMonth);
   } else if (STATE.activePage === 'sosialisasi-penunggak') {
     renderPageSosialisasi(container, STATE.allRecords);
   } else if (STATE.activePage === 'prioritas-lapangan') {

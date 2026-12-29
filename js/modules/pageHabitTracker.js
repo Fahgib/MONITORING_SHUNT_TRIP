@@ -6,7 +6,7 @@ const BATAS_TAMPIL = 200;
 
 // Filter diingat selama halaman web terbuka, jadi tidak hilang saat pindah menu
 const HABIT_STATE = {
-  frekuensi: new Set(), // kosong = semua
+  frekuensi: 0, // 0 = semua
   cari: ''
 };
 
@@ -23,7 +23,10 @@ function kelompokEkspor(jenis, label) {
     </div>`;
 }
 
-export function renderPageHabitTracker(container, allRecords) {
+// Jumlah nunggak (frekuensi) selalu dihitung dari setahun penuh.
+// Daftar, tagihan, shuntrip, dan ekspor mengikuti pilihan Bulan di atas halaman.
+export function renderPageHabitTracker(container, allRecords, selectedMonth = 'ALL') {
+  const bulanDipilih = selectedMonth === 'ALL' ? '' : selectedMonth;
   const mapPelanggan = {};
   allRecords.forEach((r) => {
     if (!mapPelanggan[r.idpel]) {
@@ -35,6 +38,7 @@ export function renderPageHabitTracker(container, allRecords) {
         daerah: r.daerah,
         alamat: r.alamat,
         frekuensi: 0,
+        bulanSetahun: new Set(),
         bulanList: [],
         totalTagihanAkumulasi: 0,
         kaliShuntrip: 0,
@@ -42,6 +46,8 @@ export function renderPageHabitTracker(container, allRecords) {
       };
     }
     const item = mapPelanggan[r.idpel];
+    item.bulanSetahun.add(r.bulan);
+    if (bulanDipilih && r.bulan !== bulanDipilih) return;
     if (!item.bulanList.includes(r.bulan)) item.bulanList.push(r.bulan);
     item.totalTagihanAkumulasi += r.rptag;
     if (r.eksekusiTE === 'Shuntrip') item.kaliShuntrip += 1;
@@ -51,44 +57,49 @@ export function renderPageHabitTracker(container, allRecords) {
   // Frekuensi = jumlah bulan berbeda, jadi baris ganda di bulan yang sama tidak dihitung dua kali
   Object.values(mapPelanggan).forEach((p) => {
     p.bulanList.sort((a, b) => CONFIG.MONTH_ORDER.indexOf(a) - CONFIG.MONTH_ORDER.indexOf(b));
-    p.frekuensi = p.bulanList.length;
+    p.frekuensi = p.bulanSetahun.size;
   });
 
-  const habitList = Object.values(mapPelanggan)
-    .filter((p) => p.frekuensi >= 2)
+  const langgananSetahun = Object.values(mapPelanggan).filter((p) => p.frekuensi >= 2);
+  const habitList = langgananSetahun
+    .filter((p) => p.bulanList.length > 0)
     .sort((a, b) => b.frekuensi - a.frekuensi || b.totalTagihanAkumulasi - a.totalTagihanAkumulasi);
 
+  // Pilihan 2x, 3x, dst. tetap lengkap walau di bulan yang dipilih jumlahnya 0
   const jumlahPerFrekuensi = {};
-  habitList.forEach((p) => {
-    jumlahPerFrekuensi[p.frekuensi] = (jumlahPerFrekuensi[p.frekuensi] || 0) + 1;
-  });
+  langgananSetahun.forEach((p) => { jumlahPerFrekuensi[p.frekuensi] = 0; });
+  habitList.forEach((p) => { jumlahPerFrekuensi[p.frekuensi] += 1; });
   const pilihanFrekuensi = Object.keys(jumlahPerFrekuensi).map(Number).sort((a, b) => a - b);
   // Buang pilihan yang sudah tidak ada setelah data dimuat ulang
-  HABIT_STATE.frekuensi.forEach((f) => {
-    if (!jumlahPerFrekuensi[f]) HABIT_STATE.frekuensi.delete(f);
-  });
+  if (!(HABIT_STATE.frekuensi in jumlahPerFrekuensi)) HABIT_STATE.frekuensi = 0;
 
   container.innerHTML = `
     <div class="glass-card p-6">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">ANALITIK HABIT PELANGGAN</span>
-          <h3 class="text-lg font-extrabold text-white mt-2">Detektor Pelanggan Langganan Nunggak (${formatNumber(habitList.length)} IDPEL)</h3>
-          <p class="text-xs text-slate-400">Daftar pelanggan yang muncul berulang kali (2 bulan atau lebih) pada daftar monitoring Shunt Trip 2026</p>
+          <h3 class="text-lg font-extrabold text-white mt-2">Detektor Pelanggan Langganan Nunggak${bulanDipilih ? ` ${bulanDipilih} 2026` : ''} (${formatNumber(habitList.length)} IDPEL)</h3>
+          <p class="text-xs text-slate-400">${bulanDipilih
+            ? `Pelanggan yang nunggak di ${bulanDipilih} dan total nunggak 2 bulan atau lebih sepanjang 2026. Tagihan yang tampil hanya bulan ${bulanDipilih}.`
+            : 'Daftar pelanggan yang muncul berulang kali (2 bulan atau lebih) pada daftar monitoring Shunt Trip 2026'}</p>
         </div>
-        <input id="search-habit" type="text" placeholder="Cari IDPEL, Nama, atau Daerah..." class="bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400 w-full md:w-72" />
-      </div>
-
-      <div class="mt-5 pt-5 border-t border-slate-800">
-        <p class="text-xs font-bold text-slate-300">Nunggak berapa kali dalam setahun? <span class="font-medium text-slate-400">Boleh pilih lebih dari satu.</span></p>
-        <div id="habit-frekuensi" class="flex flex-wrap gap-2 mt-2.5"></div>
+        <div class="flex flex-col sm:flex-row sm:items-end gap-3 shrink-0">
+          <label class="block">
+            <span class="block text-xs font-semibold text-slate-400 mb-1.5">Jumlah nunggak dalam setahun</span>
+            <select id="habit-frekuensi" class="bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-amber-400 cursor-pointer w-full sm:w-56">
+              <option value="0">Semua (${formatNumber(habitList.length)} pelanggan)</option>
+              ${pilihanFrekuensi.map((f) => `<option value="${f}">${f}x nunggak (${formatNumber(jumlahPerFrekuensi[f])} pelanggan)</option>`).join('')}
+            </select>
+          </label>
+          <input id="search-habit" type="text" placeholder="Cari IDPEL, Nama, atau Daerah..." class="bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400 w-full sm:w-64" />
+        </div>
       </div>
 
       <div class="mt-5 pt-5 border-t border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <p id="habit-ringkasan" class="text-xs text-slate-300" aria-live="polite"></p>
         <div class="flex flex-wrap items-center gap-x-6 gap-y-3 shrink-0">
           ${kelompokEkspor('filter', 'Ekspor sesuai filter')}
-          ${kelompokEkspor('semua', `Ekspor semua (${formatNumber(habitList.length)})`)}
+          ${kelompokEkspor('semua', `Ekspor semua${bulanDipilih ? ` ${bulanDipilih}` : ''} (${formatNumber(habitList.length)})`)}
         </div>
       </div>
     </div>
@@ -102,9 +113,9 @@ export function renderPageHabitTracker(container, allRecords) {
               <th class="py-3.5 px-4">IDPEL & Nama Pelanggan</th>
               <th class="py-3.5 px-4">Tarif / Daya</th>
               <th class="py-3.5 px-4">Lingkup Daerah</th>
-              <th class="py-3.5 px-4">Riwayat Bulan Muncul</th>
+              <th class="py-3.5 px-4">${bulanDipilih ? 'Bulan' : 'Riwayat Bulan Muncul'}</th>
               <th class="py-3.5 px-4 text-right">Eks. Shuntrip</th>
-              <th class="py-3.5 px-4 text-right">Total Akumulasi Tagihan</th>
+              <th class="py-3.5 px-4 text-right">${bulanDipilih ? `Tagihan ${bulanDipilih}` : 'Total Akumulasi Tagihan'}</th>
             </tr>
           </thead>
           <tbody id="tbody-habit-tracker"></tbody>
@@ -115,33 +126,27 @@ export function renderPageHabitTracker(container, allRecords) {
 
   const inputCari = document.getElementById('search-habit');
   inputCari.value = HABIT_STATE.cari;
+  const pilihFrekuensi = document.getElementById('habit-frekuensi');
+  pilihFrekuensi.value = String(HABIT_STATE.frekuensi);
 
   const getFiltered = () => {
     const q = HABIT_STATE.cari.toLowerCase().trim();
     return habitList.filter((p) =>
-      (HABIT_STATE.frekuensi.size === 0 || HABIT_STATE.frekuensi.has(p.frekuensi)) &&
+      (!HABIT_STATE.frekuensi || p.frekuensi === HABIT_STATE.frekuensi) &&
       `${p.idpel} ${p.nama} ${p.daerah}`.toLowerCase().includes(q)
     );
   };
 
   const infoEkspor = (jenis, jumlah) => {
-    const dipilih = jenis === 'filter' ? [...HABIT_STATE.frekuensi].sort((a, b) => a - b) : [];
+    const dipilih = jenis === 'filter' ? HABIT_STATE.frekuensi : 0;
     const cari = jenis === 'filter' ? HABIT_STATE.cari.trim() : '';
-    const bagian = [dipilih.length ? `Nunggak ${dipilih.map((f) => `${f}x`).join(', ')} dalam setahun` : 'Semua yang nunggak 2 kali atau lebih dalam setahun'];
+    const bagian = [bulanDipilih ? `Bulan ${bulanDipilih} 2026` : 'Semua bulan (Jan - Des 2026)'];
+    bagian.push(dipilih ? `Nunggak ${dipilih}x dalam setahun` : 'Semua yang nunggak 2 kali atau lebih dalam setahun');
     if (cari) bagian.push(`Pencarian "${cari}"`);
-    const kode = [dipilih.length ? dipilih.map((f) => `${f}x`).join('-') : 'Semua'];
+    const kode = [dipilih ? `${dipilih}x` : 'Semua'];
+    if (bulanDipilih) kode.unshift(bulanDipilih);
     if (cari) kode.push(`Cari-${cari.slice(0, 25)}`);
-    return { keterangan: bagian.join('; '), kodeFile: kode.join('_'), jumlah };
-  };
-
-  const renderChips = () => {
-    const chip = (nilai, label, jumlah, aktif) => `
-      <button type="button" data-frekuensi="${nilai}" aria-pressed="${aktif}" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-        aktif ? 'bg-amber-400 border-amber-400 text-slate-950' : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-amber-400'
-      }">${label} <span class="font-medium">(${formatNumber(jumlah)})</span></button>`;
-    document.getElementById('habit-frekuensi').innerHTML =
-      chip('semua', 'Semua', habitList.length, HABIT_STATE.frekuensi.size === 0) +
-      pilihanFrekuensi.map((f) => chip(f, `${f}x`, jumlahPerFrekuensi[f], HABIT_STATE.frekuensi.has(f))).join('');
+    return { keterangan: bagian.join('; '), kodeFile: kode.join('_'), jumlah, bulan: bulanDipilih };
   };
 
   const renderRows = () => {
@@ -154,7 +159,7 @@ export function renderPageHabitTracker(container, allRecords) {
 
     if (filtered.length === 0) {
       document.getElementById('tbody-habit-tracker').innerHTML =
-        '<tr><td colspan="7" class="py-10 px-4 text-center text-slate-400">Tidak ada pelanggan yang cocok. Ubah pilihan jumlah nunggak atau kata pencarian.</td></tr>';
+        '<tr><td colspan="7" class="py-10 px-4 text-center text-slate-400">Tidak ada pelanggan yang cocok. Ubah pilihan bulan, jumlah nunggak, atau kata pencarian.</td></tr>';
       return;
     }
 
@@ -187,12 +192,8 @@ export function renderPageHabitTracker(container, allRecords) {
     renderRows();
   });
 
-  document.getElementById('habit-frekuensi').addEventListener('click', (e) => {
-    const nilai = e.target.closest('[data-frekuensi]')?.dataset.frekuensi;
-    if (!nilai) return;
-    if (nilai === 'semua') HABIT_STATE.frekuensi.clear();
-    else if (!HABIT_STATE.frekuensi.delete(Number(nilai))) HABIT_STATE.frekuensi.add(Number(nilai));
-    renderChips();
+  pilihFrekuensi.addEventListener('change', () => {
+    HABIT_STATE.frekuensi = Number(pilihFrekuensi.value);
     renderRows();
   });
 
@@ -205,7 +206,6 @@ export function renderPageHabitTracker(container, allRecords) {
     });
   });
 
-  renderChips();
   renderRows();
   if (window.lucide) window.lucide.createIcons();
 }
